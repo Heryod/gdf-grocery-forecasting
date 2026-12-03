@@ -1,4 +1,4 @@
-# GDF — Grocery Demand Forecasting and Perishable Inventory Risk Analysis
+# GDF - Grocery Demand Forecasting and Perishable Inventory Risk Analysis
 
 ## Project Team
 
