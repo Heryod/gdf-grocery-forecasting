@@ -22,11 +22,10 @@ class CalendarDay:
     event_name_2: str | None
     event_type_2: str | None
 
-    # TODO: discuss is it needed? (snap - Supplemental Nutrition Assistance Program, exist in our data)
-    # TODO: If needed, we need to create method is_snap_day()?
-    snap_ca: bool
-    snap_tx: bool
-    snap_wi: bool
+    #!SNAP fields ~ intentionally excluded (for now)
+    # snap_ca: bool
+    # snap_tx: bool
+    # snap_wi: bool
 
     def is_holiday(self) -> bool:
         """Return True if at least one calendar event occurs on this day."""
