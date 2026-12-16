@@ -57,3 +57,16 @@ class GroceryDataset:
         """Return the weekly sell price, or None if the item was not yet sold."""
         price_key: tuple[str, str, int] = (store_id, item_id, wm_yr_wk)
         return self.prices.get(price_key)
+
+@dataclass(frozen=True, slots=True)
+class ForecastResult:
+    """Output contract produced by src/forecasting.py for a single product."""
+
+    series_id: str
+    model_name: str
+    start_day_index: int
+    predicted_sales: tuple[float, ...]
+    history_days_used: int
+    mae: float | None = None
+    rmse: float | None = None
+    wape: float | None = None
