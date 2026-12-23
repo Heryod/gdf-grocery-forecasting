@@ -70,3 +70,4 @@ class ForecastResult:
     mae: float | None = None
     rmse: float | None = None
     wape: float | None = None
+    mape: float | None = None
