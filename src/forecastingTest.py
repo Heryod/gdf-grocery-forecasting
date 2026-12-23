@@ -41,6 +41,7 @@ def find_same_day_of_year_indexes(calendar: tuple[CalendarDay], target_day: Cale
 #BASIC FORECASTING - NAIVE ====================================================================================================================================
 
 def forecast_all_average(history:Sequence[int | float], horizon:int = 28) -> tuple[float, ...]:
+    """naive forcast. returns the repeated overall mean of all observed history."""
     mean = 0.0
     if (len(history) == 0): mean = 0.0
     if (horizon < 0): raise ValueError("Horizon cannot be negative")
@@ -51,6 +52,7 @@ def forecast_all_average(history:Sequence[int | float], horizon:int = 28) -> tup
     return tuple([mean for _ in range(horizon)])
 
 def forecast_last_val(history:Sequence[int | float], horizon:int = 28) -> tuple[float, ...]:
+    """naive forecast. returns the predicted sequence of repeated last observed value"""
     if (horizon < 0): raise ValueError("Horizon cannot be negative")
     if (horizon == 0): return ()
     if (len(history) == 0): return tuple([0.0 for _ in range(horizon)])
@@ -58,6 +60,7 @@ def forecast_last_val(history:Sequence[int | float], horizon:int = 28) -> tuple[
     return tuple([history[-1] for _ in range(horizon)])
 
 def forecast_seaonal_naive(history:Sequence[int | float], window:int = 7, horizon:int = 28) -> tuple[float, ...]:
+    """returns the seasonal repetition of the last WINDOW elements. If window is bigger than history lenght the sequence starts with leading zeros"""
     if (window < 0): raise ValueError("Window cannot be negative")
     if (window == 0): return tuple([0.0 for _ in range(horizon)])
     if (horizon < 0): raise ValueError("Horizon cannot be negative")
@@ -68,6 +71,7 @@ def forecast_seaonal_naive(history:Sequence[int | float], window:int = 7, horizo
     return tuple([windowVals[i % window] for i in range(horizon)])
 
 def forecast_drift(history:Sequence[int | float], horizon:int = 28) -> tuple[float, ...]:
+    """returns the linear prediction based overall trend (last - first)x + last"""
     if (horizon < 0): raise ValueError("Horizon cannot be negative")
     if (horizon == 0): return ()
     if (len(history) == 0): return tuple([0.0 for _ in range(horizon)])
@@ -80,6 +84,8 @@ def forecast_drift(history:Sequence[int | float], horizon:int = 28) -> tuple[flo
 # INTERMEDIATE FORECASTING SES, DES, TES ====================================================================================================================================
 
 def forecast_SES(history:Sequence[int | float], horizon:int = 28, alpha:float = 0.5) -> tuple[float, ...]:
+    """The single exponential smoothing model. takes into account only level. Returns the predicted sequence based on 
+    provided history"""
     if (horizon < 0): raise ValueError("Horizon cannot be negative")
     if (horizon == 0): return ()
     if (len(history) == 0): return tuple([0.0 for _ in range(horizon)])
@@ -96,6 +102,10 @@ def forecast_SES(history:Sequence[int | float], horizon:int = 28, alpha:float = 
     return tuple([level for _ in range(1, horizon + 1)])
 
 def forecast_DES(history: Sequence[int | float], horizon: int = 28, alpha: float = 0.5, beta: float = 0.2, phi: float = 1.0) -> tuple[float, ...]:
+    """The double exponential smoothing model with damping. Takes into accont level and trend. Returns the predicted sequence based on 
+    provided history
+        - THE DRAWBACK IS THAT THE CALC OF CONSTANTS (alpha, beta, gamma, period) IS VERY DIFFICULT SO I WILL NOT DO THAT
+        """
     #with damping
     if horizon < 0: raise ValueError("Horizon cannot be negative")
     if horizon == 0: return ()
@@ -114,6 +124,8 @@ def forecast_DES(history: Sequence[int | float], horizon: int = 28, alpha: float
     return tuple(level + sum(phi**k for k in range(1, h + 1)) * trend for h in range(1, horizon + 1))
 
 def forecast_TES_add(history: Sequence[int | float], horizon: int = 28, alpha: float = 0.3, beta: float = 0.1, gamma: float = 0.3, period: int = 7) -> tuple[float, ...]:
+    """The triple exponential smmothing model (additive) (HOLT - WINTERS). It takes into account level, trend and seasonality.
+            - THE DRAWBACK IS THAT THE CALC OF CONSTANTS (alpha, beta, gamma, period) IS VERY DIFFICULT SO I WILL NOT DO THAT"""
     if horizon < 0: raise ValueError("Horizon cannot be negative")
     if horizon == 0: return ()
     if not history: return tuple(0.0 for _ in range(horizon))
@@ -137,6 +149,8 @@ def forecast_TES_add(history: Sequence[int | float], horizon: int = 28, alpha: f
     return tuple(level + h * trend + season[(n + h - 1) % period] for h in range(1, horizon + 1))
 
 def forecast_TES_mul(history: Sequence[int | float], horizon: int = 28, alpha: float = 0.3, beta: float = 0.1, gamma: float = 0.3, period: int = 7) -> tuple[float, ...]:
+    """The triple exponential smmothing model (multiplicative) (HOLT - WINTERS). It takes into account level, trend and seasonality.
+        - THE DRAWBACK IS THAT THE CALC OF CONSTANTS (alpha, beta, gamma, period) IS VERY DIFFICULT SO I WILL NOT DO THAT"""
     if horizon < 0: raise ValueError("Horizon cannot be negative")
     if horizon == 0: return ()
     if not history: return tuple(0.0 for _ in range(horizon))
@@ -234,7 +248,9 @@ def forecast_TES_mul(history: Sequence[int | float], horizon: int = 28, alpha: f
 #     return tuple(out)
 
 
-#FORECASTING METRICS ==========================================================================================================================================================
+# EVENT / SEASON WEIGHT  ======================================================================================================================================================
+
+# FORECASTING METRICS ==========================================================================================================================================================
 
 def MAE(actual:Sequence[int | float], predicted:Sequence[int | float]) -> float:
     """return mean absolute error for the end values
@@ -269,12 +285,18 @@ def MAPE(actual:Sequence[int | float], predicted:Sequence[int | float]) -> float
     return (s * 100) / float(min(len(actual), len(predicted)))
 
 
-# HELPER FUNCTIONS
+# HELPER FUNCTIONS ============================================================================================================================================================
 
 def diff_seq(actual:Sequence[int | float], predicted:Sequence[int | float]) -> tuple[float, ...]:
+    """returns the sequence of float diffrences between actual and predicted series
+        - y_t = actual_t - predicted_t"""
     return tuple([float(actual[len(actual) - 1 - i] - predicted[len(predicted) - 1 - i]) for i in range(min(len(actual), len(predicted)))])
 
 def split_train_test(series: Sequence[int | float], horizon: int = 28, train_window: int | None = None) -> tuple[list[float], list[float]]:
+    """Splits provided series into train and test lists - train is the data the model is supposed to work on, test is the data the model will be evaluated upon
+        - the test part is the last HORIZON elements
+        - the train part is by default the beginning of the series but it can be reduced to last TRAIN_WINDOW elements after the horizon cut  
+    """
     if horizon < 1: raise ValueError("horizon must be >= 1")
     if train_window is not None and train_window < 1: raise ValueError("train_window must be >= 1")
     if len(series) <= horizon: raise ValueError("series must be longer than horizon")
