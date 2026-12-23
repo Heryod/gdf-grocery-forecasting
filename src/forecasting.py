@@ -1,5 +1,6 @@
-from models import CalendarDay#, GroceryDataset, ProductSeries, ForecastResult
-from math import sqrt, ceil
+from models import GroceryDataset, ForecastResult# , CalendarDay
+from math import sqrt#, ceil
+from collections.abc import Sequence
 
 '''Jeśli chodzi o input, wywołujesz load_dataset(Path("data/sample")) z src/data_loader.py i dostajesz główny obiekt GroceryDataset, w którym masz:
 dataset.products: dict[str, ProductSeries] ~ każdy produkt ma product.daily_sales: tuple[int, ...] (dzienna sprzedaż, indeks 0 to dzień 1; łącznie 1941 dni)
@@ -24,428 +25,274 @@ class ForecastResult:
 
 #input -> GroceryDataset
 
-def find_same_day_of_year_indexes(calendar: tuple[CalendarDay], target_day: CalendarDay) -> list[int]:
-    """Return indexes in dataset.calendar matching target_day's month and day. 
-    Problem with Feb 29 as it occurs every 4 years"""
-    target_md = (target_day.calendar_date.month, target_day.calendar_date.day)
-    return [
-        idx
-        for idx, cal_day in enumerate(calendar)
-        if (cal_day.calendar_date.month, cal_day.calendar_date.day) == target_md
-    ]
+# def find_same_day_of_year_indexes(calendar: tuple[CalendarDay], target_day: CalendarDay) -> list[int]:
+#     """Return indexes in dataset.calendar matching target_day's month and day. 
+#     Problem with Feb 29 as it occurs every 4 years"""
+#     target_md = (target_day.calendar_date.month, target_day.calendar_date.day)
+#     return [
+#         idx
+#         for idx, cal_day in enumerate(calendar)
+#         if (cal_day.calendar_date.month, cal_day.calendar_date.day) == target_md
+#     ]
 
-def forecast_naive(history:tuple[int], horizon:int = 28) -> tuple[float, ...]:
-    """returns the last value in history over the horizon period"""
-    if (len(history) == 0): return [0.0] * horizon
-    return tuple(float(history[-1]) for _ in range(horizon))
+# def forecast_date_naive(history:tuple[int], calendar:tuple[CalendarDay], limit:int = 0, horizon:int = 28) -> tuple[float, ...]:
+#     """returns the tuple[int] of predicted AMOUNTS. Calculation is based on taking 
+#     the average of amounts from the occurences of the same day in history"""
 
-def forecast_season_naive(history:tuple[int], window:int = 7, horizon:int = 28) -> tuple[float, ...]:
-    """returns the tuple[int] of predicted AMOUNTS. Calculation is based on taking the slice of the history of length window
-      and repeating it over the horizon period"""
-    if horizon < 0:
-        raise ValueError("Horizon cannot be negative")
-    if window < 0:
-        raise ValueError("Window cannot be negative")
-    if horizon == 0:
-        return ()
-    if window == 0 or not history:
-        return (0.0,) * horizon
+#     if horizon < 0:
+#         raise ValueError("Horizon cannot be negative")
+#     if horizon == 0:
+#         return ()
+#     if not history or not calendar:
+#         return (0.0,) * horizon
 
-    hist_list = list(history)
-    if len(hist_list) < window:
-        period = [0.0] * (window - len(hist_list)) + hist_list
-    else:
-        period = hist_list[-window:]
+#     n_hist = len(history)
+#     horizon_start = n_hist
+#     predictions: list[float] = []
 
-    return tuple(float(period[i % window]) for i in range(horizon))
+#     for h in range(horizon):
+#         target_idx = horizon_start + h
+#         if target_idx >= len(calendar):
+#             predictions.append(0.0)
+#             continue
 
-def forecast_date_naive(history:tuple[int], calendar:tuple[CalendarDay], limit:int = 0, horizon:int = 28) -> tuple[float, ...]:
-    """returns the tuple[int] of predicted AMOUNTS. Calculation is based on taking 
-    the average of amounts from the occurences of the same day in history"""
+#         target_day = calendar[target_idx]
+#         target_md = (target_day.calendar_date.month, target_day.calendar_date.day)
 
-    if horizon < 0:
-        raise ValueError("Horizon cannot be negative")
-    if horizon == 0:
-        return ()
-    if not history or not calendar:
-        return (0.0,) * horizon
+#         matches = [
+#             idx
+#             for idx in range(n_hist)
+#             if (calendar[idx].calendar_date.month, calendar[idx].calendar_date.day) == target_md
+#         ]
+#         matches.reverse()  # most recent prior years first
+#         if limit > 0:
+#             matches = matches[:limit]
 
-    n_hist = len(history)
-    horizon_start = n_hist
-    predictions: list[float] = []
+#         if not matches:
+#             predictions.append(0.0)
+#         else:
+#             predictions.append(sum(history[i] for i in matches) / len(matches))
 
-    for h in range(horizon):
-        target_idx = horizon_start + h
-        if target_idx >= len(calendar):
-            predictions.append(0.0)
-            continue
+#     return tuple(predictions)
 
-        target_day = calendar[target_idx]
-        target_md = (target_day.calendar_date.month, target_day.calendar_date.day)
-
-        matches = [
-            idx
-            for idx in range(n_hist)
-            if (calendar[idx].calendar_date.month, calendar[idx].calendar_date.day) == target_md
-        ]
-        matches.reverse()  # most recent prior years first
-        if limit > 0:
-            matches = matches[:limit]
-
-        if not matches:
-            predictions.append(0.0)
-        else:
-            predictions.append(sum(history[i] for i in matches) / len(matches))
-
-    return tuple(predictions)
-
-def forecast_static_avg(history:tuple[int], window:int = 7, horizon:int = 28) -> tuple[float, ...]:
-    """returns the tuple[int] of predicted AMOUNTS. Calculation is based on taking the slice of the history of length window
-      and repeating its average over the horizon period.
-      If the window is bigegr then history length, then average of whole history is taken into consideration,
-        not history extended with leading zeros"""
-    if (horizon < 0): 
-        raise ValueError("Horizon cannot be negative")
-    if (horizon == 0):
-        return ()
-
-    if (window < 0): 
-        raise ValueError("Window cannot be negative")
-    if (window == 0 or not history):
-        return tuple(0.0 for _ in range(horizon))
-
-    period = []
-
-    if (len(history) < window):
-        period = history
-    else:
-        period = history[-window:]
-
-    return tuple(float(sum(period)) / float(len(period)) for _ in range(horizon))
-
-#===========================================
+# SOURCE - https://www.youtube.com/playlist?list=PLKmQjl_R9bYd32uHImJxQSFZU5LPuXfQe
 
 
-def forecast_SMA(history:tuple[int], window:int = 7, horizon:int = 28) -> tuple[float, ...]:
-    """returns the tuple[int] of predicted AMOUNTS based on Simple Moving Average
-        - calculates the last window average and appends it to the output"""
-    if (horizon < 0): 
-        raise ValueError("Horizon cannot be negative")
-    if (horizon == 0):
-        return ()
+#BASIC FORECASTING - NAIVE ====================================================================================================================================
 
-    if (window < 0): 
-        raise ValueError("Window cannot be negative")
-    if (window == 0 or not history):
-        return tuple(0.0 for _ in range(horizon))
+def forecast_all_average(history:Sequence[int | float], horizon:int = 28) -> tuple[float, ...]:
+    """naive forcast. returns the repeated overall mean of all observed history."""
+    mean = 0.0
+    if (len(history) == 0): mean = 0.0
+    if (horizon < 0): raise ValueError("Horizon cannot be negative")
+    if (horizon == 0): return ()
 
-    period = []
+    mean = sum(history) / len(history)
 
-    if (len(history) < window):
-        period = list(float(x) for x in history)
-    else:
-        period = list(float(x) for x in history[:-window])
+    return tuple([mean for _ in range(horizon)])
 
-    for _ in range(horizon):
-        s = 0.0
+def forecast_last_val(history:Sequence[int | float], horizon:int = 28) -> tuple[float, ...]:
+    """naive forecast. returns the predicted sequence of repeated last observed value"""
+    if (horizon < 0): raise ValueError("Horizon cannot be negative")
+    if (horizon == 0): return ()
+    if (len(history) == 0): return tuple([0.0 for _ in range(horizon)])
 
-        if (len(period) < window): s = float(sum(period)) / float(len(period))
-        else: s = float(sum(period[-window:])) / float(window)
+    return tuple([history[-1] for _ in range(horizon)])
 
-        period.append(s)
+def forecast_seaonal_naive(history:Sequence[int | float], window:int = 7, horizon:int = 28) -> tuple[float, ...]:
+    """returns the seasonal repetition of the last WINDOW elements. If window is bigger than history lenght the sequence starts with leading zeros"""
+    if (window < 0): raise ValueError("Window cannot be negative")
+    if (window == 0): return tuple([0.0 for _ in range(horizon)])
+    if (horizon < 0): raise ValueError("Horizon cannot be negative")
+    if (horizon == 0): return ()
 
-    return tuple(period[-horizon:])
+    windowVals = [0.0 for _ in range(len(history) - window)] + [history[len(history) - 1 - i] for i in range(min(len(history), window))]
 
-def forecast_SES(history:tuple[int], alpha:float = 0.5, horizon:int = 28) -> tuple[float, ...]:
-    """returns the tuple[int] of predicted AMOUNTS from Single Exponential Smoothing - simmilar to forecast_naive
-    - doesnt take trends and seasonality into account (for that use DES or TES)"""
-    if not history:
-        return [0.0] * horizon
-    if not (0.0 < alpha <= 1.0):
-        raise ValueError("alpha must be in (0, 1]")
-    if horizon < 0:
-        raise ValueError("horizon cannot be negative")
+    return tuple([windowVals[i % window] for i in range(horizon)])
+
+def forecast_drift(history:Sequence[int | float], horizon:int = 28) -> tuple[float, ...]:
+    """returns the linear prediction based overall trend (last - first)x + last"""
+    if (horizon < 0): raise ValueError("Horizon cannot be negative")
+    if (horizon == 0): return ()
+    if (len(history) == 0): return tuple([0.0 for _ in range(horizon)])
+
+    const = (history[-1] - history[0]) / (float(len(history)) - 1.0)
+
+    return tuple([history[-1] + (i * const) for i in range(1, horizon + 1)])
+
+
+# INTERMEDIATE FORECASTING SES, DES, TES ====================================================================================================================================
+
+def forecast_SES(history:Sequence[int | float], horizon:int = 28, alpha:float = 0.5) -> tuple[float, ...]:
+    """The single exponential smoothing model. takes into account only level. Returns the predicted sequence based on 
+    provided history"""
+    if (horizon < 0): raise ValueError("Horizon cannot be negative")
+    if (horizon == 0): return ()
+    if (len(history) == 0): return tuple([0.0 for _ in range(horizon)])
+    if (not (0 < alpha <= 1)): raise ValueError("Alpha has to be in (0, 1] range")
+    # if (alpha is not None) and (not (0 < alpha <= 1)): raise ValueError("Alpha has to be in (0, 1] range")
+    # if (alpha == None):
+    #     if (len(history) < 2): alpha = 0.2
+    #     else: alpha = 0.5
 
     level = float(history[0])
-    for y in history[1:]:
-        level = alpha * float(y) + (1.0 - alpha) * level
+    for i in range(1, len(history)):
+        level = alpha * history[i] + (1 - alpha) * level
 
-    return tuple(level for _ in range(horizon))
+    return tuple([level for _ in range(1, horizon + 1)])
 
-def forecast_DES(history:tuple[int], alpha: float = 0.3, beta: float = 0.1, phi: float = 0.9, horizon: int = 28) -> list[float]:
-    """returns the tuple[int] of predicted AMOUNTS from Double Exponential Smoothing 
-        - doesnt take seasonality into account (for that use TES)"""    
-    if len(history) < 2:
-        raise ValueError("history must contain at least 2 observations")
-    if not (0.0 < alpha <= 1.0):
-        raise ValueError("alpha must be in (0, 1]")
-    if not (0.0 < beta <= 1.0):
-        raise ValueError("beta must be in (0, 1]")
-    if not (0.0 < phi <= 1.0):
-        raise ValueError("phi must be in (0, 1]")
-    if horizon < 0:
-        raise ValueError("horizon must be >= 0")
+def forecast_DES(history: Sequence[int | float], horizon: int = 28, alpha: float = 0.5, beta: float = 0.2, phi: float = 1.0) -> tuple[float, ...]:
+    """The double exponential smoothing model with damping. Takes into accont level and trend. Returns the predicted sequence based on 
+    provided history
+        - THE DRAWBACK IS THAT THE CALC OF CONSTANTS (alpha, beta, gamma, period) IS VERY DIFFICULT SO I WILL NOT DO THAT
+        """
+    #with damping
+    if horizon < 0: raise ValueError("Horizon cannot be negative")
+    if horizon == 0: return ()
+    if not history: return tuple(0.0 for _ in range(horizon))
+    if not (0 <= alpha <= 1): raise ValueError("Alpha cannot be negative")
+    if not (0 <= beta <= 1): raise ValueError("Beta cannot be negative")
+    if not (0 < phi <= 1): raise ValueError("Phi cannot be negative (damping factor)")
 
     level = float(history[0])
-    trend = float(history[1]) - float(history[0])
+    trend =  float(history[1] - history[0]) if len(history) > 1 else 0.0
+    for i in range(1, len(history)):
+        prev = level
+        level = alpha * history[i] + (1 - alpha) * (prev + phi * trend)
+        trend = beta * (level - prev) + (1 - beta) * (phi * trend)
 
-    for y in history[1:]:
-        val = float(y)
-        prev_level = level
-        damped_trend = phi * trend
-        level = alpha * val + (1.0 - alpha) * (prev_level + damped_trend)
-        trend = beta * (level - prev_level) + (1.0 - beta) * damped_trend
+    return tuple(level + sum(phi**k for k in range(1, h + 1)) * trend for h in range(1, horizon + 1))
 
-    forecasts: list[float] = []
-    damped_sum = 0.0
-    phi_power = 1.0
-    for _ in range(horizon):
-        phi_power *= phi
-        damped_sum += phi_power
-        forecasts.append(level + damped_sum * trend)
+def forecast_TES_add(history: Sequence[int | float], horizon: int = 28, alpha: float = 0.3, beta: float = 0.1, gamma: float = 0.3, period: int = 7) -> tuple[float, ...]:
+    """The triple exponential smmothing model (additive) (HOLT - WINTERS). It takes into account level, trend and seasonality.
+            - THE DRAWBACK IS THAT THE CALC OF CONSTANTS (alpha, beta, gamma, period) IS VERY DIFFICULT SO I WILL NOT DO THAT"""
+    if horizon < 0: raise ValueError("Horizon cannot be negative")
+    if horizon == 0: return ()
+    if not history: return tuple(0.0 for _ in range(horizon))
+    if not (0 <= alpha <= 1): raise ValueError("Alpha cannot be negative")
+    if not (0 <= beta <= 1): raise ValueError("Beta cannot be negative")
+    if not (0 <= gamma <= 1): raise ValueError("Gamma cannot be negative")
+    if len(history) < 2 * period: return tuple(float(history[-1]) for _ in range(horizon))
 
-    return forecasts
+    level = sum(history[:period]) / period
+    trend = (sum(history[period:2 * period]) - sum(history[:period])) / (period * period)
+    season = [history[i] - level for i in range(period)]
 
-def forecast_TES(history:tuple[int], alpha:float = 0.5, beta:float = 0.5, gamma:float = 0.5, season_length:int = 7,  horizon:int = 28) -> tuple[float, ...]:
-    """returns the tuple[int] of predicted AMOUNTS from Triple Exponential Smoothing"""
-    m = season_length
-    if m < 2:
-        raise ValueError("season_length must be >= 2")
-    if len(history) < 2 * m:
-        raise ValueError("history must contain at least 2 full seasonal cycles")
-    if not (0.0 < alpha <= 1.0):
-        raise ValueError("alpha must be in (0, 1]")
-    if not (0.0 < beta <= 1.0):
-        raise ValueError("beta must be in (0, 1]")
-    if not (0.0 < gamma <= 1.0):
-        raise ValueError("gamma must be in (0, 1]")
-    if horizon < 0:
-        raise ValueError("horizon must be >= 0")
-    if season_length < 0:
-        raise ValueError("window cannot be negative")
+    for i in range(len(history)):
+        s_idx = i % period
+        prev_level, prev_season = level, season[s_idx]
+        level = alpha * (history[i] - prev_season) + (1 - alpha) * (prev_level + trend)
+        trend = beta * (level - prev_level) + (1 - beta) * trend
+        season[s_idx] = gamma * (history[i] - level) + (1 - gamma) * prev_season
 
-    vals = [float(x) for x in history]
+    n = len(history)
+    return tuple(level + h * trend + season[(n + h - 1) % period] for h in range(1, horizon + 1))
 
-    # Initial level and trend from the first two full cycles
-    first_cycle_mean = sum(vals[:m]) / m
-    second_cycle_mean = sum(vals[m : 2 * m]) / m
-    level = second_cycle_mean
-    trend = (second_cycle_mean - first_cycle_mean) / m
+def forecast_TES_mul(history: Sequence[int | float], horizon: int = 28, alpha: float = 0.3, beta: float = 0.1, gamma: float = 0.3, period: int = 7) -> tuple[float, ...]:
+    """The triple exponential smmothing model (multiplicative) (HOLT - WINTERS). It takes into account level, trend and seasonality.
+        - THE DRAWBACK IS THAT THE CALC OF CONSTANTS (alpha, beta, gamma, period) IS VERY DIFFICULT SO I WILL NOT DO THAT"""
+    if horizon < 0: raise ValueError("Horizon cannot be negative")
+    if horizon == 0: return ()
+    if not history: return tuple(0.0 for _ in range(horizon))
+    if not (0 <= alpha <= 1): raise ValueError("Alpha cannot be negative")
+    if not (0 <= beta <= 1): raise ValueError("Beta cannot be negative")
+    if not (0 <= gamma <= 1): raise ValueError("Gamma cannot be negative")
+    if len(history) < 2 * period: return tuple(float(history[-1]) for _ in range(horizon))
 
-    # Initial seasonal indices over the first cycle
-    seasonals = [vals[i] - first_cycle_mean for i in range(m)]
+    level = sum(history[:period]) / period
+    if level == 0: return tuple(0.0 for _ in range(horizon))
+    trend = (sum(history[period:2 * period]) - sum(history[:period])) / (period * period)
+    season = [(history[i] / level) if history[i] > 0 else 1.0 for i in range(period)]
 
-    for t in range(len(vals)):
-        y = vals[t]
-        s_prev = seasonals[t % m]
-        prev_level = level
+    for i in range(len(history)):
+        s_idx = i % period
+        prev_level, prev_season = level, season[s_idx] or 1e-9
+        level = alpha * (history[i] / prev_season) + (1 - alpha) * (prev_level + trend)
+        trend = beta * (level - prev_level) + (1 - beta) * trend
+        season[s_idx] = gamma * (history[i] / (level or 1e-9)) + (1 - gamma) * prev_season
 
-        level = alpha * (y - s_prev) + (1.0 - alpha) * (prev_level + trend)
-        trend = beta * (level - prev_level) + (1.0 - beta) * trend
-        seasonals[t % m] = gamma * (y - level) + (1.0 - gamma) * s_prev
+    n = len(history)
+    return tuple((level + h * trend) * season[(n + h - 1) % period] for h in range(1, horizon + 1))
+    
 
-    forecasts: list[float] = []
-    start_idx = len(vals)
-    for h in range(1, horizon + 1):
-        # index within the rolling seasonals buffer matching target day (start_idx + h - 1) % m
-        s_val = seasonals[(start_idx + h - 1) % m]
-        forecasts.append(level + h * trend + s_val)
+# ARIMA FUNCTION FAMILLY ==========================================================================================================================================================
 
-    return tuple(forecasts)    
+# def forecast_AR(history: tuple[int, ...], horizon: int = 28, p: int = 7) -> tuple[float, ...]:
+#     if horizon < 0: raise ValueError("Horizon cannot be negative")
+#     if horizon == 0: return ()
+#     if not history: return tuple(0.0 for _ in range(horizon))
+#     if len(history) <= p: return tuple(float(history[-1]) for _ in range(horizon))
 
-""" HERE ENDS THE FORMATED PART"""
+#     mean = sum(history) / len(history)
+#     w = sum((history[t] - mean) * (history[t - 1] - mean) for t in range(1, len(history))) / (
+#         sum((y - mean) ** 2 for y in history) or 1.0
+#     )
+#     phis = [w / (k + 1) for k in range(p)]
+#     buf = list(float(x) for x in history)
+#     out:list[float] = []
+#     for _ in range(horizon):
+#         val = mean + sum(phis[k] * (buf[-1 - k] - mean) for k in range(p))
+#         buf.append(val)
+#         out.append(val)
+#     return tuple(out)
 
-def holt_winters_additive(
-    history: tuple[float, ...],
-    alpha: float = 0.3,
-    beta: float = 0.1,
-    gamma: float = 0.3,
-    window: int | None = None,
-    horizon: int = 28,
-) -> list[float]:
-    s = 7
-    data = history[-window:] if window is not None else history
-    if window is not None and window < 2 * s:
-        raise ValueError("window must be at least 14 (2 * 7)")
-    if len(data) < 2 * s:
-        raise ValueError("history must have at least 14 observations")
-    if horizon < 0:
-        raise ValueError("horizon must be >= 0")
+# def forecast_MA(history: tuple[int, ...], horizon: int = 28, q: int = 5, theta: float = 0.3) -> tuple[float, ...]:
+#     if horizon < 0: raise ValueError("Horizon cannot be negative")
+#     if horizon == 0: return ()
+#     if not history: return tuple(0.0 for _ in range(horizon))
 
-    vals = [float(x) for x in data]
-    first_week_mean = sum(vals[:s]) / s
-    second_week_mean = sum(vals[s : 2 * s]) / s
+#     mean = sum(history) / len(history)
+#     errs = [0.0] * len(history)
+#     for t in range(len(history)):
+#         pred = mean + sum(theta * errs[t - 1 - k] for k in range(q) if t - 1 - k >= 0)
+#         errs[t] = history[t] - pred
+#     return tuple(mean for _ in range(horizon))
 
-    level = second_week_mean
-    trend = (second_week_mean - first_week_mean) / s
-    # seasonals[k] przechowuje składową dla reszty z dzielenia indeksu t przez 7
-    seasonals = [vals[i] - first_week_mean for i in range(s)]
+# def forecast_ARIMA(history: tuple[int, ...], horizon: int = 28, order: tuple[int, int, int] = (1, 1, 1)) -> tuple[float, ...]:
+#     p, d, q = order
+#     if horizon < 0: raise ValueError("Horizon cannot be negative")
+#     if horizon == 0: return ()
+#     if not history: return tuple(0.0 for _ in range(horizon))
 
-    for t in range(len(vals)):
-        y = vals[t]
-        idx = t % s
-        prev_s = seasonals[idx]
-        prev_level = level
+#     anchors = []
+#     curr = [float(x) for x in history]
+#     for _ in range(d):
+#         if len(curr) < 2: break
+#         anchors.append(curr[-1])
+#         curr = [curr[i] - curr[i - 1] for i in range(1, len(curr))]
 
-        level = alpha * (y - prev_s) + (1.0 - alpha) * (prev_level + trend)
-        trend = beta * (level - prev_level) + (1.0 - beta) * trend
-        seasonals[idx] = gamma * (y - level) + (1.0 - gamma) * prev_s
-
-    # Ostatni krok historii ma indeks t_end = len(vals) - 1;
-    # dla h >= 1: (t_end + h - 7 * ceil(h / 7)) odpowiada odpowiedniemu dniowi cyklu
-    t_end = len(vals) - 1
-    forecasts: list[float] = []
-    for h in range(1, horizon + 1):
-        s_idx = (t_end + h - s * ceil(h / s)) % s
-        forecasts.append(level + h * trend + seasonals[s_idx])
-
-    return forecasts
-
-def holt_winters_multiplicative(
-    history: tuple[float, ...],
-    alpha: float = 0.3,
-    beta: float = 0.1,
-    gamma: float = 0.3,
-    window: int | None = None,
-    horizon: int = 28,
-) -> list[float]:
-    s = 7
-    data = history[-window:] if window is not None else history
-    if window is not None and window < 2 * s:
-        raise ValueError("window must be at least 14 (2 * 7)")
-    if len(data) < 2 * s:
-        raise ValueError("history must have at least 14 observations")
-    if horizon < 0:
-        raise ValueError("horizon must be >= 0")
-
-    vals = [float(x) for x in data]
-    first_week_mean = sum(vals[:s]) / s
-    second_week_mean = sum(vals[s : 2 * s]) / s
-    if first_week_mean == 0.0 or second_week_mean == 0.0:
-        raise ValueError("cycle means must be non-zero for multiplicative model")
-
-    level = second_week_mean
-    trend = (second_week_mean - first_week_mean) / s
-    seasonals = [
-        (vals[i] / first_week_mean) if vals[i] > 0.0 else 1.0
-        for i in range(s)
-    ]
-
-    for t in range(len(vals)):
-        y = vals[t]
-        idx = t % s
-        prev_s = seasonals[idx] if seasonals[idx] != 0.0 else 1e-9
-        prev_level = level
-
-        level = alpha * (y / prev_s) + (1.0 - alpha) * (prev_level + trend)
-        trend = beta * (level - prev_level) + (1.0 - beta) * trend
-        denom = level if level != 0.0 else 1e-9
-        seasonals[idx] = gamma * (y / denom) + (1.0 - gamma) * prev_s
-
-    t_end = len(vals) - 1
-    forecasts: list[float] = []
-    for h in range(1, horizon + 1):
-        s_idx = (t_end + h - s * ceil(h / s)) % s
-        forecasts.append((level + h * trend) * seasonals[s_idx])
-
-    return forecasts
-
-def seasonal_decomp_smoothing(
-    history: tuple[float, ...],
-    mode: str = "additive",
-    alpha: float = 0.3,
-    window: int | None = None,
-    horizon: int = 28,
-) -> list[float]:
-    m = 7
-    if mode not in ("additive", "multiplicative"):
-        raise ValueError("mode must be 'additive' or 'multiplicative'")
-    data = history[-window:] if window is not None else history
-    if window is not None and window < m:
-        raise ValueError("window must be at least 7")
-    if len(data) < m:
-        raise ValueError("history must have at least 7 observations")
-    if not (0.0 < alpha <= 1.0):
-        raise ValueError("alpha must be in (0, 1]") 
-    if horizon < 0:
-        raise ValueError("horizon must be >= 0")
-
-    vals = [float(x) for x in data]
-    overall_mean = sum(vals) / len(vals)
-    if mode == "multiplicative" and overall_mean == 0.0:
-        raise ValueError("overall mean must be non-zero for multiplicative mode")
-
-    # 1. Wyznaczenie surowych wskaźników dnia tygodnia (m = 7)
-    buckets: list[list[float]] = [[] for _ in range(m)]
-    for idx, val in enumerate(vals):
-        buckets[idx % m].append(val)
-
-    if mode == "additive":
-        raw_indices = [
-            (sum(b) / len(b)) - overall_mean for b in buckets
-        ]
-        # Normalizacja: średnia korekta sezonowa wynosi 0
-        norm_shift = sum(raw_indices) / m
-        seasonal_idx = [x - norm_shift for x in raw_indices]
-
-        # 2. Odsezonowanie historii
-        deseasonalized = [
-            vals[t] - seasonal_idx[t % m] for t in range(len(vals))
-        ]
-
-        # 3. Wygładzenie składowej trend-poziom (SES)
-        smoothed = deseasonalized[0]
-        for y in deseasonalized[1:]:
-            smoothed = alpha * y + (1.0 - alpha) * smoothed
-
-        # 4. Prognoza na horyzont z ponownym nałożeniem indeksu dnia tygodnia
-        t_end = len(vals) - 1
-        return [
-            smoothed + seasonal_idx[(t_end + h - m * ceil(h / m)) % m]
-            for h in range(1, horizon + 1)
-        ]
-
-    # mode == "multiplicative" (rozkład ilorazowy)
-    raw_ratios = [
-        ((sum(b) / len(b)) / overall_mean) if overall_mean != 0.0 else 1.0
-        for b in buckets
-    ]
-    # Normalizacja: średni wskaźnik ilorazowy wynosi 1.0
-    mean_ratio = sum(raw_ratios) / m
-    seasonal_ratio = [
-        (r / mean_ratio) if mean_ratio != 0.0 else 1.0 for r in raw_ratios
-    ]
-
-    # Odsezonowanie historii przez podzielenie przez indeks
-    deseasonalized = [
-        (vals[t] / seasonal_ratio[t % m])
-        if seasonal_ratio[t % m] != 0.0
-        else vals[t]
-        for t in range(len(vals))
-    ]
-
-    # Wygładzenie składowej trend-poziom (SES)
-    smoothed = deseasonalized[0]
-    for y in deseasonalized[1:]:
-        smoothed = alpha * y + (1.0 - alpha) * smoothed
-
-    t_end = len(vals) - 1
-    return [
-        smoothed * seasonal_ratio[(t_end + h - m * ceil(h / m)) % m]
-        for h in range(1, horizon + 1)
-    ]
-
-""" HERE ENDS THE UNFORMATED PART"""
-
-#Seasonal Decomposition + Smoothing (np. klasyczny / kroczący rozkład addytywny lub ilorazowy)
+#     diff_fc = list(forecast_AR(tuple(int(round(x)) for x in curr), horizon, p=max(1, p)))
+#     for anchor in reversed(anchors):
+#         prev = anchor
+#         diff_fc = [(prev := prev + v) for v in diff_fc]
+#     return tuple(diff_fc)
 
 
+# def forecast_SARIMA(history: tuple[int, ...], horizon: int = 28, period: int = 7, d: int = 1, D: int = 1) -> tuple[float, ...]:
+#     if horizon < 0: raise ValueError("Horizon cannot be negative")
+#     if horizon == 0: return ()
+#     if not history: return tuple(0.0 for _ in range(horizon))
+#     if len(history) <= period * D + d: return tuple(float(history[-1]) for _ in range(horizon))
+
+#     curr = [float(x) for x in history]
+#     tails = []
+#     for _ in range(D):
+#         tails.append(curr[-period:])
+#         curr = [curr[i] - curr[i - period] for i in range(period, len(curr))]
+
+#     base = forecast_ARIMA(tuple(int(round(x)) for x in curr), horizon, order=(1, d, 1))
+#     out = list(base)
+#     for tail in reversed(tails):
+#         buf = list(tail)
+#         out = [(buf.append(buf[-period] + v) or buf[-period] + v) for v in out]
+#     return tuple(out)
 
 
+# EVENT / SEASON WEIGHT  ======================================================================================================================================================
 
+# FORECASTING METRICS ==========================================================================================================================================================
 
-
-def MAE(actual:tuple[float], predicted:tuple[float]) -> float:
+def MAE(actual:Sequence[int | float], predicted:Sequence[int | float]) -> float:
     """return mean absolute error for the end values
       - sum(|actual - predicted|) / n"""
     s = 0.0
@@ -454,7 +301,7 @@ def MAE(actual:tuple[float], predicted:tuple[float]) -> float:
     
     return s / float(min(len(actual), len(predicted)))
 
-def RMSE(actual:tuple[float], predicted:tuple[float]) -> float: 
+def RMSE(actual:Sequence[int | float], predicted:Sequence[int | float]) -> float: 
     """return root mean square error for the end values
       - sqrt(sum((actual - predicted) ** 2) / n)"""
     s = 0.0
@@ -463,24 +310,54 @@ def RMSE(actual:tuple[float], predicted:tuple[float]) -> float:
     
     return sqrt(s / float(min(len(actual), len(predicted))))
 
-def WAPE(actual:tuple[float], predicted:tuple[float]) -> float:
+def WAPE(actual:Sequence[int | float], predicted:Sequence[int | float]) -> float:
     """return weighted absolute percentage error 
     - (MAE * n) / sum(actual)"""
     return (MAE(actual, predicted) * min(len(actual), len(predicted))) / sum(actual[:min(len(actual), len(predicted))])
 
-def MAPE(actual:tuple[float], predicted:tuple[float]) -> float:
+def MAPE(actual:Sequence[int | float], predicted:Sequence[int | float]) -> float:
     """returns the mean absolute percentage error. (Baseline func)"""
     s = 0.0
 
     for i in range(min(len(actual), len(predicted))):
         s += abs(actual[len(actual) - 1 - i] - predicted[len(predicted) - 1 - i]) / actual[len(actual) - 1 - i]
     
-    return (s * 100) / min(len(actual), len(predicted))
+    return (s * 100) / float(min(len(actual), len(predicted)))
 
-# def createForecastResults(dataset:GroceryDataset, option) -> tuple[ForecastResult]:
-#     predictions = []
 
-#     for s in dataset.products:
-#         pass
+# HELPER FUNCTIONS ============================================================================================================================================================
 
-#     return predictions
+def diff_seq(actual:Sequence[int | float], predicted:Sequence[int | float]) -> tuple[float, ...]:
+    """returns the sequence of float diffrences between actual and predicted series
+        - y_t = actual_t - predicted_t"""
+    return tuple([float(actual[len(actual) - 1 - i] - predicted[len(predicted) - 1 - i]) for i in range(min(len(actual), len(predicted)))])
+
+def split_train_test(series: Sequence[int | float], horizon: int = 28, train_window: int | None = None) -> tuple[list[float], list[float]]:
+    """Splits provided series into train and test lists - train is the data the model is supposed to work on, test is the data the model will be evaluated upon
+        - the test part is the last HORIZON elements
+        - the train part is by default the beginning of the series but it can be reduced to last TRAIN_WINDOW elements after the horizon cut  
+    """
+    if horizon < 1: raise ValueError("horizon must be >= 1")
+    if train_window is not None and train_window < 1: raise ValueError("train_window must be >= 1")
+    if len(series) <= horizon: raise ValueError("series must be longer than horizon")
+
+    split = len(series) - horizon
+    start = 0 if train_window is None else max(0, split - train_window)
+
+    train = [float(x) for x in series[start:split]]
+    test = [float(x) for x in series[split:]]
+    return train, test
+
+# GENERATING THE FORECASTS FROM GROCERYDATASET ==========================================================================================================================
+
+def createForecastResults(dataset:GroceryDataset) -> tuple[ForecastResult, ...]:
+    predictions:list[ForecastResult] = []
+
+    for s in dataset.products:
+        series_id = dataset.products[s].series_id
+        model_name = "TES_MULT"
+        start_day_index = 1940
+        history_days_used = len(dataset.products[s].daily_sales)
+        predictions.append(ForecastResult(series_id, model_name, start_day_index, forecast_TES_mul(dataset.products[s].daily_sales), history_days_used))
+
+    return tuple(predictions)
