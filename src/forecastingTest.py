@@ -1,4 +1,4 @@
-from models import CalendarDay#, GroceryDataset, ProductSeries, ForecastResult
+from models import CalendarDay, GroceryDataset, ForecastResult
 from math import sqrt#, ceil
 from collections.abc import Sequence
 
@@ -310,10 +310,14 @@ def split_train_test(series: Sequence[int | float], horizon: int = 28, train_win
 
 # GENERATING THE FORECASTS FROM GROCERYDATASET ==========================================================================================================================
 
-# def createForecastResults(dataset:GroceryDataset, option) -> tuple[ForecastResult]:
-#     predictions = []
+def createForecastResults(dataset:GroceryDataset) -> tuple[ForecastResult, ...]:
+    predictions:list[ForecastResult] = []
 
-#     for s in dataset.products:
-#         pass
+    for s in dataset.products:
+        series_id = dataset.products[s].series_id
+        model_name = "TES_MULT"
+        start_day_index = 1940
+        history_days_used = len(dataset.products[s].daily_sales)
+        predictions.append(ForecastResult(series_id, model_name, start_day_index, forecast_TES_mul(dataset.products[s].daily_sales), history_days_used))
 
-#     return predictions
+    return tuple(predictions)
