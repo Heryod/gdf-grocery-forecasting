@@ -40,6 +40,9 @@ def find_same_day_of_year_indexes(
         if (cal_day.calendar_date.month, cal_day.calendar_date.day) == target_md
     ]
 
+def _event_label(day: CalendarDay) -> str | None:
+    return day.event_name_1 or day.event_name_2
+
 
 # def forecast_date_naive(history:tuple[int], calendar:tuple[CalendarDay], limit:int = 0, horizon:int = 28) -> tuple[float, ...]:
 #     """returns the tuple[int] of predicted AMOUNTS. Calculation is based on taking
@@ -718,10 +721,10 @@ def createForecastResults(dataset: GroceryDataset) -> tuple[ForecastResult, ...]
     out: list[ForecastResult] = []
     subcat_cache: dict[str, tuple[int, tuple[float, float, float]]] = {}
 
-    for s, prod in dataset.products.items():
+    for prod in dataset.products.values():
         sales = prod.daily_sales
         n = len(sales)
-        subcat = getattr(prod, "subcategory", getattr(prod, "category", "default"))
+        subcat = prod.dept_id
 
         if subcat not in subcat_cache:
             best_p = get_best_period(
@@ -742,27 +745,24 @@ def createForecastResults(dataset: GroceryDataset) -> tuple[ForecastResult, ...]
         model_fn: Forecaster = lambda h, hor, a=alpha, b=beta, g=gamma, p=best_p: (
             forecast_TES_mul(h, horizon=hor, alpha=a, beta=b, gamma=g, period=p)
         )
-
         base = model_fn(sales, horizon)
 
         hist_events = [
-            getattr(dataset.calendar[i], "event_name_1", None)
+            _event_label(dataset.calendar[i])
             for i in range(min(n, len(dataset.calendar)))
         ]
         fut_events = [
-            getattr(dataset.calendar[i], "event_name_1", None)
+            _event_label(dataset.calendar[i])
             for i in range(n, min(n + horizon, len(dataset.calendar)))
         ]
         ev_map = event_mults(sales, hist_events)
 
-        store_id = getattr(prod, "store_id", "")
-        item_id = getattr(prod, "item_id", s)
         hist_p = [
-            dataset.get_price(store_id, item_id, dataset.calendar[i].wm_yr_wk)
+            dataset.get_price(prod.store_id, prod.item_id, dataset.calendar[i].wm_yr_wk)
             for i in range(min(n, len(dataset.calendar)))
         ]
         fut_p = [
-            dataset.get_price(store_id, item_id, dataset.calendar[i].wm_yr_wk)
+            dataset.get_price(prod.store_id, prod.item_id, dataset.calendar[i].wm_yr_wk)
             for i in range(n, min(n + horizon, len(dataset.calendar)))
         ]
         adj = apply_adjustments(base, fut_events, ev_map, price_mults(hist_p, fut_p))
@@ -842,7 +842,6 @@ def apply_adjustments(
     return tuple(out)
 
 
-# 3. True mean aggregation in run_window_experiment
 def run_window_experiment(
     dataset: GroceryDataset,
     windows: tuple[int, ...] = (30, 90, 180, 365, 730),
@@ -851,7 +850,7 @@ def run_window_experiment(
     sums: dict[tuple[str, int], float] = {}
     counts: dict[tuple[str, int], int] = {}
     for prod in dataset.products.values():
-        subcat = getattr(prod, "subcategory", getattr(prod, "category", "default"))
+        subcat = prod.dept_id
         if len(prod.daily_sales) <= horizon:
             continue
         for w in windows:
