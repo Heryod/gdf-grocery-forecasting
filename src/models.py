@@ -58,10 +58,9 @@ class GroceryDataset:
         price_key: tuple[str, str, int] = (store_id, item_id, wm_yr_wk)
         return self.prices.get(price_key)
 
-@dataclass(frozen=True, slots=True)
-class ForecastResult:
-    """Output contract produced by src/forecasting.py for a single product."""
 
+@dataclass(frozen=False, slots=True)
+class ForecastResult:
     series_id: str
     model_name: str
     start_day_index: int
